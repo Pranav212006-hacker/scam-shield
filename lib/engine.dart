@@ -79,12 +79,12 @@ final _askVerb = _re(
 final _noShare = _re(
     r"do not share|don't share|never share|never ask|not share|शेयर न करें|शेअर करू नका|सांगू नका|कभी भी|कधीही");
 final _url = _re(
-    r'(https?://[^\s]+|www\.[^\s]+|\b(bit\.ly|tinyurl\.com|t\.ly|cutt\.ly)/[^\s]+|\b[a-z0-9-]+\.(xyz|top|online|site|info|live|click|link|in|com|co)/[^\s]*)');
+    r'(https?://[^\s]+|www\.[^\s]+|\b[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}/[^\s]*|\b[^\s/]+\.apk\b)');
 const _trusted = [
   'amazon.in', 'flipkart.com', 'swiggy.com', 'zomato.com', 'myntra.com', 'meesho.com',
   'sbi.co.in', 'onlinesbi.sbi', 'hdfcbank.com', 'icicibank.com', 'axisbank.com',
   'kotak.com', 'pnbindia.in', 'bankofmaharashtra.in', 'irctc.co.in', 'gov.in',
-  'nic.in', 'mahadiscom.in', 'npci.org.in',
+  'nic.in', 'mahadiscom.in', 'npci.org.in', 'play.google.com',
 ];
 final _threat = _re(
     r'\b(block|blocked|suspend|suspended|deactivat\w*|disconnect\w*|arrest\w*|legal action|case (is )?registered|seized)\b|band ho|kaat|बंद|ब्लॉक|काट|गिरफ्तार|अटक|पकड');
@@ -93,15 +93,23 @@ final _urgent = _re(
 final _money = _re(
     r'\b(fee|fees|processing|registration|deposit|charges?)\b|send (rs|₹)|pay (rs|₹)|bhej do|bharo|फीस|फी |शुल्क|भरें|भरा|भेज दो|पाठव');
 final _prize = _re(
-    r'\b(won|winner|lottery|lucky draw|prize|reward|jeete|jeeta)\b|congratulations|जीते|जीता|जिंकले|लॉटरी|इनाम|बक्षीस|लकी ड्रॉ|बधाई हो|अभिनंदन');
+    r'\b(win|wins|won|winner|winning|lottery|lucky draw|jackpot|prize|reward|jeete|jeeta|jeeto)\b|congratulations|जीते|जीता|जीतें|जिंकले|जिंका|लॉटरी|इनाम|बक्षीस|लकी ड्रॉ|जैकपॉट|बधाई हो|अभिनंदन');
 final _tooGood = _re(
     r'\b(guaranteed|risk.?free|\d{3}% |double your)|गारंटीड|हमखास|kamao|कमाएँ|कमवा|earn rs');
 final _imperson = _re(
     r'customer care|officer|executive|customs|police|\bcbi\b|income tax|अधिकारी|कस्टमर केयर|कस्टमर केअर|कस्टम्स|पुलिस|पोलीस');
 final _phone = RegExp(r'(?<!\d)[6-9]\d{9}(?!\d)');
 final _callWord = _re(r'\b(call|whatsapp|contact)\b|कॉल|संपर्क');
+final _download = _re(
+    r'\b(download|install|apk)\b|डाउनलोड|इंस्टॉल|इन्स्टॉल');
 final _newNumber = _re(
     r"new number|naya number|call mat|don't call|नया नंबर|नवीन नंबर|कॉल मत|कॉल करू नको");
+
+/// True if the message has at least one link and every link is an official domain.
+bool _onlyTrustedLinks(String text) {
+  final links = _url.allMatches(text).toList();
+  return links.isNotEmpty && _suspiciousLink(text) == null;
+}
 
 String? _suspiciousLink(String text) {
   for (final m in _url.allMatches(text)) {
@@ -123,7 +131,9 @@ List<String> redFlags(String text) {
   if (_secret.hasMatch(text) && _askVerb.hasMatch(text) && !_noShare.hasMatch(text)) {
     f.add('secret');
   }
-  if (_suspiciousLink(text) != null) f.add('link');
+  final badLink = _suspiciousLink(text) != null;
+  if (badLink) f.add('link');
+  if (badLink && _download.hasMatch(text)) f.add('download');
   if (_threat.hasMatch(text)) f.add('threat');
   if (_urgent.hasMatch(text)) f.add('urgent');
   if (_prize.hasMatch(text)) f.add('prize');
@@ -140,7 +150,8 @@ final _types = <String, RegExp>{
   'kyc': _re(r'\b(kyc|pan|aadhaar|netbanking)\b|आधार|पैन|खाता|खाते'),
   'upi': _re(r'\b(refund|upi|approve|collect request)\b|रिफंड|अप्रूव'),
   'job': _re(r'\b(job|part.?time|work from home|naukri)\b|जॉब|नोकरी|नौकरी'),
-  'lottery': _re(r'\b(lottery|lucky draw|prize|won|jeete)\b|लॉटरी|लकी ड्रॉ|इनाम|बक्षीस|जीते|जिंकले'),
+  'lottery': _re(r'\b(lottery|lucky draw|jackpot|prize|win|won|jeete|jeeto|rummy|teen patti|casino|betting)\b|लॉटरी|लकी ड्रॉ|इनाम|बक्षीस|जीते|जीतें|जिंकले|जिंका'),
+  'app': _download,
   'electricity': _re(r'\b(electricity|power|bijli|light)\b|बिजली|वीज'),
   'courier': _re(r'\b(parcel|courier|customs|fedex|arrest)\b|पार्सल|कस्टम्स|गिरफ्तार|अटक'),
   'loan': _re(r'\b(loan|cibil)\b|लोन|कर्ज'),
@@ -164,7 +175,7 @@ class Analysis {
   const Analysis(this.verdict, this.scamProb, this.flags, this.type);
 }
 
-const _strong = {'secret', 'link', 'threat', 'prize', 'newnumber', 'imperson', 'toogood'};
+const _strong = {'secret', 'link', 'download', 'threat', 'prize', 'newnumber', 'imperson', 'toogood'};
 
 Analysis analyze(ScamModel model, String text) {
   final p = model.score(text);
@@ -177,6 +188,10 @@ Analysis analyze(ScamModel model, String text) {
     v = Verdict.suspicious;
   } else {
     v = Verdict.safe;
+  }
+  // Only official links and no strong red flags: never call it a scam outright.
+  if (v == Verdict.scam && strong == 0 && _onlyTrustedLinks(text)) {
+    v = Verdict.suspicious;
   }
   return Analysis(v, p, flags, v == Verdict.safe ? null : scamType(text));
 }
