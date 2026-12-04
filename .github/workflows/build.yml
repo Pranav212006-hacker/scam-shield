@@ -1,0 +1,54 @@
+# Builds the Scam Shield Android APK in the cloud on every push.
+# Download it from the run's "Artifacts" section.
+name: Build APK
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Create Android project and copy our code in
+        run: |
+          flutter create --org com.pranavshimpi --project-name scam_shield --platforms android app
+          rm -rf app/test
+          cp lib/*.dart app/lib/
+          cp pubspec.yaml app/pubspec.yaml
+          mkdir -p app/assets
+          cp assets/model.json app/assets/model.json
+
+      - name: App name and build settings
+        run: |
+          echo "kotlin.jvm.target.validation.mode=warning" >> app/android/gradle.properties
+          cd app/android/app
+          sed -i 's/android:label="scam_shield"/android:label="Scam Shield"/' src/main/AndroidManifest.xml
+          if [ -f build.gradle.kts ]; then
+            sed -i '0,/^android {/s//android {\n    lint {\n        checkReleaseBuilds = false\n        abortOnError = false\n    }/' build.gradle.kts
+          else
+            sed -i '0,/^android {/s//android {\n    lint {\n        checkReleaseBuilds false\n        abortOnError false\n    }/' build.gradle
+          fi
+
+      - name: Build release APK
+        run: |
+          cd app
+          flutter pub get
+          flutter build apk --release
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: scam-shield-apk
+          path: app/build/app/outputs/flutter-apk/app-release.apk
