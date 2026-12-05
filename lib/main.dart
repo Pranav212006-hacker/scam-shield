@@ -31,9 +31,9 @@ class Native {
     }
   }
 
-  static Future<bool?> ask(String method) async {
+  static Future<String?> ask(String method) async {
     try {
-      return await _ch.invokeMethod<bool>(method);
+      return await _ch.invokeMethod<String>(method);
     } catch (_) {
       return null;
     }
@@ -61,6 +61,7 @@ const Map<String, Map<String, String>> kText = {
     'test_alert': 'Test alert',
     'test_sent': 'Test alert sent: check your notifications',
     'test_blocked': 'Alerts are blocked: finish Step 2 first',
+    'test_silent': 'Alert sent, but your phone is on silent / Do Not Disturb, so the alarm won\'t play',
     'title': 'Scam Shield',
     'tab_check': 'Check',
     'tab_live': 'Live',
@@ -156,6 +157,7 @@ const Map<String, Map<String, String>> kText = {
     'test_alert': 'टेस्ट अलर्ट',
     'test_sent': 'टेस्ट अलर्ट भेजा: नोटिफिकेशन देखें',
     'test_blocked': 'अलर्ट बंद हैं: पहले चरण 2 पूरा करें',
+    'test_silent': 'अलर्ट भेजा, पर फोन साइलेंट / डू नॉट डिस्टर्ब पर है, इसलिए अलार्म नहीं बजेगा',
     'title': 'स्कैम शील्ड',
     'tab_check': 'जांचें',
     'tab_live': 'लाइव',
@@ -251,6 +253,7 @@ const Map<String, Map<String, String>> kText = {
     'test_alert': 'टेस्ट अलर्ट',
     'test_sent': 'टेस्ट अलर्ट पाठवला: नोटिफिकेशन पहा',
     'test_blocked': 'अलर्ट बंद आहेत: आधी पायरी 2 पूर्ण करा',
+    'test_silent': 'अलर्ट पाठवला, पण फोन सायलेंट / डू नॉट डिस्टर्बवर आहे, त्यामुळे अलार्म वाजणार नाही',
     'title': 'स्कॅम शील्ड',
     'tab_check': 'तपासा',
     'tab_live': 'लाइव्ह',
@@ -799,7 +802,11 @@ class _LiveTabState extends State<LiveTab> {
     final messenger = ScaffoldMessenger.of(context);
     final ok = await Native.ask('testAlert');
     messenger.showSnackBar(
-      SnackBar(content: Text(widget.t(ok == true ? 'test_sent' : 'test_blocked'))),
+      SnackBar(content: Text(widget.t(switch (ok) {
+        'blocked' => 'test_blocked',
+        'silent' => 'test_silent',
+        _ => 'test_sent',
+      }))),
     );
   }
 
