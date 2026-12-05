@@ -63,6 +63,8 @@ class ScamCore(
         }
         if (v == Verdict.SAFE && "money" in flags && p >= 0.3) v = Verdict.SUSPICIOUS
         if (v == Verdict.SCAM && strong == 0 && "callnow" !in flags) v = Verdict.SUSPICIOUS
+        if ("secret" in flags && ASK_OUT.containsMatchIn(text) && !CODE_NUM.containsMatchIn(text)) v = Verdict.SCAM
+        if ("bankinfo" in flags && v != Verdict.SCAM) v = if (strong >= 1) Verdict.SCAM else Verdict.SUSPICIOUS
         return Analysis(v, p, flags, if (v == Verdict.SAFE) null else scamType(text))
     }
 
@@ -84,7 +86,9 @@ class ScamCore(
             return out
         }
 
-        private val SECRET = re("""\b(otp|o\.t\.p|cvv|upi pin|m-?pin|pin)\b|ओटीपी|पिन""")
+        private val SECRET = re("""\b(otp|o\.t\.p|cvv|cvc|upi pin|m-?pin|atm pin|pin(?!\s*code)|card number|card no|card details|expiry date|net ?banking (password|id|login)|bank password|login password)\b|ओटीपी|पिन(?! ?कोड)|कार्ड नंबर|कार्ड क्रमांक|सीवीवी""")
+        private val BANK_INFO = re("""\b(bank details|bank account|account (number|details|no)|a/c (number|no|details)|ifsc|debit card|credit card|atm card|aadhaar (number|card|no)|pan (number|card|no)|bank info)\b|बैंक (डिटेल|खाता|अकाउंट|की जानकारी)|खाता (नंबर|संख्या)|अकाउंट नंबर|खाते क्रमांक|बँक (तपशील|खाते|डिटेल)|बँकेचा तपशील""")
+        private val ASK_OUT = re("""\b(share|send|tell|give|forward|provide|submit|reply with|bata|batao|bhej|bhejo|de do|dedo)\b|बताइए|बताएं|बताओ|बता दो|सांगा|सांग|भेजें|भेजो|भेज दो|पाठवा|पाठव|शेयर करें|शेअर करा|दीजिए|द्या""")
         private val ASK_VERB = re("""\b(share|send|tell|forward|enter|give|bata|batao|bhej|bhejo|de do)\b|बताइए|बताएं|बताओ|बता दो|सांगा|सांग|भेज|पाठव|डालें|टाका|शेयर कर""")
         private val NO_SHARE = re("""do not share|don't share|never share|never ask|not share|only with (your|the) (driver|rider|delivery|captain)|share it only|शेयर न करें|शेअर करू नका|सांगू नका|कभी भी|कधीही""")
         private val URL = re("""(https?://[^\s]+|www\.[^\s]+|\b[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}/[^\s]*|\b[^\s/]+\.apk\b)""")
@@ -98,6 +102,7 @@ class ScamCore(
         private val DOWNLOAD = re("""\b(download|install|apk)\b|डाउनलोड|इंस्टॉल|इन्स्टॉल""")
         private val NEW_NUMBER = re("""new number|naya number|call mat|don't call|नया नंबर|नवीन नंबर|कॉल मत|कॉल करू नको""")
         private val PHONE = Regex("""(?<!\d)[6-9]\d{9}(?!\d)""")
+        private val CODE_NUM = Regex("""(?<!\d)\d{4,8}(?!\d)""")
         private val TRUSTED = listOf("amazon.in", "flipkart.com", "swiggy.com", "zomato.com", "myntra.com", "meesho.com", "sbi.co.in", "onlinesbi.sbi", "hdfcbank.com", "icicibank.com", "axisbank.com", "kotak.com", "pnbindia.in", "bankofmaharashtra.in", "irctc.co.in", "gov.in", "nic.in", "mahadiscom.in", "npci.org.in", "play.google.com")
         private val STRONG = setOf("secret", "link", "download", "threat", "prize", "newnumber", "imperson", "toogood")
         private val TYPES = linkedMapOf(
@@ -112,6 +117,7 @@ class ScamCore(
             "invest" to Regex("""\b(stock|trading|crypto|returns|profit|share market)\b|शेयर|शेअर|ट्रेडिंग|परतावा|रिटर्न""", RegexOption.IGNORE_CASE),
             "family" to NEW_NUMBER,
             "otp" to SECRET,
+            "bank" to BANK_INFO,
         )
 
         fun suspiciousLink(text: String): String? {
@@ -128,6 +134,7 @@ class ScamCore(
         fun redFlags(text: String): List<String> {
             val f = ArrayList<String>()
             if (SECRET.containsMatchIn(text) && ASK_VERB.containsMatchIn(text) && !NO_SHARE.containsMatchIn(text)) f.add("secret")
+            if (BANK_INFO.containsMatchIn(text) && ASK_OUT.containsMatchIn(text) && !NO_SHARE.containsMatchIn(text)) f.add("bankinfo")
             val badLink = suspiciousLink(text) != null
             if (badLink) f.add("link")
             if (badLink && DOWNLOAD.containsMatchIn(text)) f.add("download")

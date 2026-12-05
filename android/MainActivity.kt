@@ -1,6 +1,7 @@
 // Bridge between the Flutter UI and Android: settings, permissions, shared text.
 package com.pranavshimpi.scam_shield
 
+import android.app.role.RoleManager
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
@@ -67,6 +68,15 @@ class MainActivity : FlutterActivity() {
                                 "checked" to prefs.getInt(Prefs.STAT_CHECKED, 0),
                                 "scams" to prefs.getInt(Prefs.STAT_SCAM, 0),
                                 "suspicious" to prefs.getInt(Prefs.STAT_SUSPICIOUS, 0),
+                                "calls" to prefs.getInt(Prefs.STAT_CALLS, 0),
+                                "call_supported" to (Build.VERSION.SDK_INT >= 29),
+                                "call_role" to hasCallRole(),
+                                "call_protect" to prefs.getBoolean(Prefs.CALL_PROTECT, true),
+                                "silence_risky" to prefs.getBoolean(Prefs.SILENCE_RISKY, false),
+                                "watch_wa_calls" to prefs.getBoolean(Prefs.WATCH_WA_CALLS, true),
+                                "blocked" to CallGuard.blockedCount(this),
+                                "onboarded" to prefs.getBoolean(Prefs.ONBOARDED, false),
+                                "lang" to (prefs.getString(Prefs.LANG, "en") ?: "en"),
                             )
                         )
                         "setBool" -> {
@@ -85,7 +95,16 @@ class MainActivity : FlutterActivity() {
                         }
                         "resetStats" -> {
                             prefs.edit().remove(Prefs.STAT_CHECKED).remove(Prefs.STAT_SCAM)
-                                .remove(Prefs.STAT_SUSPICIOUS).apply()
+                                .remove(Prefs.STAT_SUSPICIOUS).remove(Prefs.STAT_CALLS).apply()
+                            result.success(null)
+                        }
+                        "requestCallRole" -> {
+                            requestCallRole()
+                            result.success(null)
+                        }
+                        "blockNumber" -> result.success(CallGuard.block(this, call.argument<String>("number")))
+                        "clearBlocked" -> {
+                            CallGuard.clearBlocked(this)
                             result.success(null)
                         }
                         "openListenerSettings" -> {
@@ -130,6 +149,21 @@ class MainActivity : FlutterActivity() {
                     result.error("native_error", e.message, null)
                 }
             }
+    }
+
+    private fun hasCallRole(): Boolean {
+        if (Build.VERSION.SDK_INT < 29) return false
+        val rm = getSystemService(RoleManager::class.java) ?: return false
+        return rm.isRoleHeld(RoleManager.ROLE_CALL_SCREENING)
+    }
+
+    /** Opens Android's "Set Scam Shield as your caller ID & spam app?" dialog. */
+    private fun requestCallRole() {
+        if (Build.VERSION.SDK_INT < 29) return
+        val rm = getSystemService(RoleManager::class.java) ?: return
+        if (!rm.isRoleAvailable(RoleManager.ROLE_CALL_SCREENING) || rm.isRoleHeld(RoleManager.ROLE_CALL_SCREENING)) return
+        @Suppress("DEPRECATION")
+        startActivityForResult(rm.createRequestRoleIntent(RoleManager.ROLE_CALL_SCREENING), 42)
     }
 
     private fun isListenerEnabled(): Boolean {

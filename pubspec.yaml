@@ -1,7 +1,7 @@
 name: scam_shield
-description: Offline scam message detector for Indian SMS/WhatsApp (English, Hindi, Marathi).
+description: Offline scam message and call protection for India (English, Hindi, Marathi).
 publish_to: 'none'
-version: 2.1.1+4
+version: 3.0.0+6
 
 environment:
   sdk: '>=3.4.0 <4.0.0'
@@ -14,3 +14,4 @@ flutter:
   uses-material-design: true
   assets:
     - assets/model.json
+    - assets/icon.png

@@ -28,7 +28,7 @@ object Alerts {
 
     private fun manager(ctx: Context) = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
 
-    private fun smallIcon(ctx: Context): Int {
+    fun smallIcon(ctx: Context): Int {
         @Suppress("DiscouragedApi")
         val id = ctx.resources.getIdentifier("ic_stat_shield", "drawable", ctx.packageName)
         return if (id != 0) id else android.R.drawable.stat_sys_warning

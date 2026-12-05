@@ -10,8 +10,9 @@ def pat(name):
     p = m.group(2)
     assert '"""' not in p and '$' not in p, name
     return p
-names = ['_secret','_askVerb','_noShare','_url','_threat','_urgent','_money','_prize','_tooGood','_imperson','_callWord','_download','_newNumber']
+names = ['_secret','_bankInfo','_askOut','_askVerb','_noShare','_url','_threat','_urgent','_money','_prize','_tooGood','_imperson','_callWord','_download','_newNumber']
 phone = re.search(r"final _phone = RegExp\(r'(.*?)'\);", src).group(1)
+codenum = re.search(r"final _codeNum = RegExp\(r'(.*?)'\);", src).group(1)
 trusted = re.findall(r"'([^']+)'", src.split('const _trusted = [')[1].split('];')[0])
 types_block = src.split('final _types = <String, RegExp>{')[1].split('};')[0]
 types = []
@@ -20,7 +21,7 @@ for line in types_block.strip().splitlines():
     k = re.match(r"'(\w+)':\s*(.*)", line)
     key, val = k.group(1), k.group(2)
     m = re.match(r"_re\(r'(.*)'\)$", val)
-    types.append((key, 'Regex("""%s""", RegexOption.IGNORE_CASE)' % m.group(1) if m else {'_download': 'DOWNLOAD', '_newNumber': 'NEW_NUMBER', '_secret': 'SECRET'}[val]))
+    types.append((key, 'Regex("""%s""", RegexOption.IGNORE_CASE)' % m.group(1) if m else {'_download': 'DOWNLOAD', '_newNumber': 'NEW_NUMBER', '_secret': 'SECRET', '_bankInfo': 'BANK_INFO'}[val]))
 const = lambda n: re.sub(r'(?<!^)([A-Z])', r'_\1', n.lstrip('_')).upper()
 lines = []
 lines.append('''// GENERATED from lib/engine.dart by gen_core.py. Keep both in sync.
@@ -88,6 +89,8 @@ class ScamCore(
         }
         if (v == Verdict.SAFE && "money" in flags && p >= 0.3) v = Verdict.SUSPICIOUS
         if (v == Verdict.SCAM && strong == 0 && "callnow" !in flags) v = Verdict.SUSPICIOUS
+        if ("secret" in flags && ASK_OUT.containsMatchIn(text) && !CODE_NUM.containsMatchIn(text)) v = Verdict.SCAM
+        if ("bankinfo" in flags && v != Verdict.SCAM) v = if (strong >= 1) Verdict.SCAM else Verdict.SUSPICIOUS
         return Analysis(v, p, flags, if (v == Verdict.SAFE) null else scamType(text))
     }
 
@@ -112,6 +115,7 @@ class ScamCore(
 for n in names:
     lines.append('        private val %s = re("""%s""")' % (const(n), pat(n)))
 lines.append('        private val PHONE = Regex("""%s""")' % phone)
+lines.append('        private val CODE_NUM = Regex("""%s""")' % codenum)
 lines.append('        private val TRUSTED = listOf(%s)' % ', '.join('"%s"' % t for t in trusted))
 lines.append('        private val STRONG = setOf("secret", "link", "download", "threat", "prize", "newnumber", "imperson", "toogood")')
 lines.append('        private val TYPES = linkedMapOf(')
@@ -133,6 +137,7 @@ lines.append('''
         fun redFlags(text: String): List<String> {
             val f = ArrayList<String>()
             if (SECRET.containsMatchIn(text) && ASK_VERB.containsMatchIn(text) && !NO_SHARE.containsMatchIn(text)) f.add("secret")
+            if (BANK_INFO.containsMatchIn(text) && ASK_OUT.containsMatchIn(text) && !NO_SHARE.containsMatchIn(text)) f.add("bankinfo")
             val badLink = suspiciousLink(text) != null
             if (badLink) f.add("link")
             if (badLink && DOWNLOAD.containsMatchIn(text)) f.add("download")

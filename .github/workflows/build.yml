@@ -29,7 +29,7 @@ jobs:
           cp lib/*.dart app/lib/
           cp pubspec.yaml app/pubspec.yaml
           mkdir -p app/assets
-          cp assets/model.json app/assets/model.json
+          cp assets/model.json assets/icon.png app/assets/
 
       - name: Add live protection (native Android code)
         run: |

@@ -36,7 +36,9 @@ share = """            <intent-filter>
         </activity>"""
 s = once("</activity>", share, s)
 
-# Live protection service (only runs after the user grants Notification access)
+# Live protection service (only runs after the user grants Notification access),
+# call screening service (only after the user picks Scam Shield as caller ID & spam app)
+# and the receiver behind the "Block" button on call warnings.
 service = """        <service
             android:name=".ScamListenerService"
             android:label="Scam Shield live protection"
@@ -46,6 +48,15 @@ service = """        <service
                 <action android:name="android.service.notification.NotificationListenerService"/>
             </intent-filter>
         </service>
+        <service
+            android:name=".CallScreener"
+            android:exported="true"
+            android:permission="android.permission.BIND_SCREENING_SERVICE">
+            <intent-filter>
+                <action android:name="android.telecom.CallScreeningService"/>
+            </intent-filter>
+        </service>
+        <receiver android:name=".BlockReceiver" android:exported="false"/>
     </application>"""
 s = once("</application>", service, s)
 

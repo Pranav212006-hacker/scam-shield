@@ -73,7 +73,16 @@ class ScamModel {
 // ---------------------------------------------------------------------------
 RegExp _re(String p) => RegExp(p, caseSensitive: false);
 
-final _secret = _re(r'\b(otp|o\.t\.p|cvv|upi pin|m-?pin|pin)\b|ओटीपी|पिन');
+final _secret = _re(
+    r'\b(otp|o\.t\.p|cvv|cvc|upi pin|m-?pin|atm pin|pin(?!\s*code)|card number|card no|card details|expiry date|net ?banking (password|id|login)|bank password|login password)\b|ओटीपी|पिन(?! ?कोड)|कार्ड नंबर|कार्ड क्रमांक|सीवीवी');
+// Asking for bank / card / ID details (account number, IFSC, Aadhaar...).
+final _bankInfo = _re(
+    r'\b(bank details|bank account|account (number|details|no)|a/c (number|no|details)|ifsc|debit card|credit card|atm card|aadhaar (number|card|no)|pan (number|card|no)|bank info)\b|बैंक (डिटेल|खाता|अकाउंट|की जानकारी)|खाता (नंबर|संख्या)|अकाउंट नंबर|खाते क्रमांक|बँक (तपशील|खाते|डिटेल)|बँकेचा तपशील');
+// Verbs that ask you to hand something OVER (not "enter", which genuine OTP messages use).
+final _askOut = _re(
+    r'\b(share|send|tell|give|forward|provide|submit|reply with|bata|batao|bhej|bhejo|de do|dedo)\b|बताइए|बताएं|बताओ|बता दो|सांगा|सांग|भेजें|भेजो|भेज दो|पाठवा|पाठव|शेयर करें|शेअर करा|दीजिए|द्या');
+// A 4-8 digit code: genuine OTP messages contain the code itself.
+final _codeNum = RegExp(r'(?<!\d)\d{4,8}(?!\d)');
 final _askVerb = _re(
     r'\b(share|send|tell|forward|enter|give|bata|batao|bhej|bhejo|de do)\b|बताइए|बताएं|बताओ|बता दो|सांगा|सांग|भेज|पाठव|डालें|टाका|शेयर कर');
 final _noShare = _re(
@@ -105,12 +114,6 @@ final _download = _re(
 final _newNumber = _re(
     r"new number|naya number|call mat|don't call|नया नंबर|नवीन नंबर|कॉल मत|कॉल करू नको");
 
-/// True if the message has at least one link and every link is an official domain.
-bool _onlyTrustedLinks(String text) {
-  final links = _url.allMatches(text).toList();
-  return links.isNotEmpty && _suspiciousLink(text) == null;
-}
-
 String? _suspiciousLink(String text) {
   for (final m in _url.allMatches(text)) {
     final u = m.group(0)!.toLowerCase();
@@ -130,6 +133,9 @@ List<String> redFlags(String text) {
   final f = <String>[];
   if (_secret.hasMatch(text) && _askVerb.hasMatch(text) && !_noShare.hasMatch(text)) {
     f.add('secret');
+  }
+  if (_bankInfo.hasMatch(text) && _askOut.hasMatch(text) && !_noShare.hasMatch(text)) {
+    f.add('bankinfo');
   }
   final badLink = _suspiciousLink(text) != null;
   if (badLink) f.add('link');
@@ -158,6 +164,7 @@ final _types = <String, RegExp>{
   'invest': _re(r'\b(stock|trading|crypto|returns|profit|share market)\b|शेयर|शेअर|ट्रेडिंग|परतावा|रिटर्न'),
   'family': _newNumber,
   'otp': _secret,
+  'bank': _bankInfo,
 };
 
 String? scamType(String text) {
@@ -197,6 +204,15 @@ Analysis analyze(ScamModel model, String text) {
   // threat, prize, call-now push...). Without one, the most we say is SUSPICIOUS.
   if (v == Verdict.scam && strong == 0 && !flags.contains('callnow')) {
     v = Verdict.suspicious;
+  }
+  // Asking you to SEND an OTP / PIN / CVV / card number is always a scam,
+  // unless the message is itself a genuine OTP (it contains the code).
+  if (flags.contains('secret') && _askOut.hasMatch(text) && !_codeNum.hasMatch(text)) {
+    v = Verdict.scam;
+  }
+  // Asking for bank / card / ID details: suspicious alone, scam with another red flag.
+  if (flags.contains('bankinfo') && v != Verdict.scam) {
+    v = strong >= 1 ? Verdict.scam : Verdict.suspicious;
   }
   return Analysis(v, p, flags, v == Verdict.safe ? null : scamType(text));
 }

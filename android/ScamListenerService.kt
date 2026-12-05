@@ -34,13 +34,17 @@ class ScamListenerService : NotificationListenerService() {
 
     private fun handle(sbn: StatusBarNotification) {
         val prefs = Prefs.of(this)
-        if (!prefs.getBoolean(Prefs.LIVE, true)) return
         val pkg = sbn.packageName ?: return
         if (pkg == packageName) return
         val group = appGroup(this, pkg) ?: return
-        if (!prefs.getBoolean(Prefs.watchKey(group), true)) return
-
         val n = sbn.notification ?: return
+        // WhatsApp calls are part of call protection (its own switch).
+        if (group == "whatsapp" && n.category == Notification.CATEGORY_CALL) {
+            checkWhatsAppCall(n)
+            return
+        }
+        if (!prefs.getBoolean(Prefs.LIVE, true)) return
+        if (!prefs.getBoolean(Prefs.watchKey(group), true)) return
         if (n.flags and Notification.FLAG_GROUP_SUMMARY != 0) return
         if (n.flags and Notification.FLAG_ONGOING_EVENT != 0) return
 
@@ -58,6 +62,8 @@ class ScamListenerService : NotificationListenerService() {
         when (result.verdict) {
             Verdict.SCAM -> {
                 Prefs.increment(this, Prefs.STAT_SCAM)
+                // Remember the sender (hash only) so a call from them is flagged too.
+                CallGuard.rememberScamSender(this, n.extras?.getCharSequence(Notification.EXTRA_TITLE)?.toString())
                 Alerts.show(this, result, group, text)
             }
             Verdict.SUSPICIOUS -> {
@@ -66,6 +72,33 @@ class ScamListenerService : NotificationListenerService() {
             }
             Verdict.SAFE -> Unit // stay quiet
         }
+    }
+
+    // Incoming WhatsApp call from a number that isn't saved in your contacts.
+    private val recentCalls = HashMap<String, Long>()
+
+    private fun checkWhatsAppCall(n: Notification) {
+        val prefs = Prefs.of(this)
+        if (!prefs.getBoolean(Prefs.CALL_PROTECT, true) || !prefs.getBoolean(Prefs.WATCH_WA_CALLS, true)) return
+        val caller = n.extras?.getCharSequence(Notification.EXTRA_TITLE)?.toString() ?: return
+        if (!CallGuard.looksLikeNumber(caller)) return // a saved contact shows a name
+        val now = System.currentTimeMillis()
+        synchronized(recentCalls) {
+            val last = recentCalls[caller]
+            if (last != null && now - last < 90_000) return
+            recentCalls[caller] = now
+            if (recentCalls.size > 50) recentCalls.clear()
+        }
+        val text = (n.extras?.getCharSequence(Notification.EXTRA_TEXT)?.toString() ?: "").lowercase()
+        val video = "video" in text || "वीडियो" in text || "व्हिडिओ" in text
+        val base = CallGuard.check(this, caller)
+        val reasons = ArrayList(base?.reasons ?: emptyList())
+        if (video) reasons.add("r_wa_video")
+        if (reasons.isEmpty()) return
+        val risk = if (base?.risk == CallRisk.HIGH) CallRisk.HIGH else CallRisk.MEDIUM
+        Prefs.increment(this, Prefs.STAT_CALLS)
+        val h = base?.hash ?: CallGuard.hash(CallGuard.normalize(caller) ?: caller)
+        CallAlerts.show(this, CallCheck(risk, reasons, h), whatsapp = true)
     }
 
     companion object {
