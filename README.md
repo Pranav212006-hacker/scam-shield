@@ -4,6 +4,16 @@ An offline Android app that protects you from scam **messages and calls**, in **
 
 Paste or share a message → get **Scam / Suspicious / Safe**, the likely scam type, the red flags that triggered it, and what to do next. With **Live protection** on, new SMS, WhatsApp and Telegram messages are checked automatically the moment they arrive. Nothing leaves the phone.
 
+## Screenshots
+
+| Scam message caught live | Scam call warning (WhatsApp video) |
+|---|---|
+| <img src="docs/screenshots/whatsapp_scam_alert.jpg" width="300"> | <img src="docs/screenshots/whatsapp_call_warning.jpg" width="300"> |
+
+| Check a message | Protection & stats | Learn & get help |
+|---|---|---|
+| <img src="docs/screenshots/check_result.jpg" width="220"> | <img src="docs/screenshots/protect_stats.jpg" width="220"> | <img src="docs/screenshots/learn.jpg" width="220"> |
+
 ## Features
 
 - **Live protection (real time):** when a message arrives, it is checked in the background in milliseconds
@@ -33,7 +43,7 @@ Paste or share a message → get **Scam / Suspicious / Safe**, the likely scam t
 ## Privacy
 
 - Messages are read only from the notifications of the apps you turn on, checked in memory, and forgotten
-- No message text is ever saved: only three counters (checked / scams / suspicious) and your switch settings
+- No message text is ever saved: only counters (checked / scams / suspicious / risky calls) and your switch settings
 - The app has **no internet permission** (it is removed in the build), so it cannot upload anything
 - Call protection reads only the caller's number, never call audio; numbers are remembered only as one-way hashes
 - Live protection needs Android's *Notification access*, which you grant and can revoke at any time
