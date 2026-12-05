@@ -5,6 +5,7 @@ package com.pranavshimpi.scam_shield
 
 import android.app.Notification
 import android.content.Context
+import android.os.Build
 import android.os.Bundle
 import android.provider.Telephony
 import android.service.notification.NotificationListenerService
@@ -39,7 +40,7 @@ class ScamListenerService : NotificationListenerService() {
         val group = appGroup(this, pkg) ?: return
         val n = sbn.notification ?: return
         // WhatsApp calls are part of call protection (its own switch).
-        if (group == "whatsapp" && n.category == Notification.CATEGORY_CALL) {
+        if (group == "whatsapp" && isWhatsAppCall(n)) {
             checkWhatsAppCall(n)
             return
         }
@@ -74,30 +75,27 @@ class ScamListenerService : NotificationListenerService() {
         }
     }
 
-    // Incoming WhatsApp call from a number that isn't saved in your contacts.
+    // Incoming WhatsApp call from someone who isn't saved in your contacts.
     private val recentCalls = HashMap<String, Long>()
 
     private fun checkWhatsAppCall(n: Notification) {
         val prefs = Prefs.of(this)
         if (!prefs.getBoolean(Prefs.CALL_PROTECT, true) || !prefs.getBoolean(Prefs.WATCH_WA_CALLS, true)) return
-        val caller = n.extras?.getCharSequence(Notification.EXTRA_TITLE)?.toString() ?: return
-        if (!CallGuard.looksLikeNumber(caller)) return // a saved contact shows a name
+        val info = whatsAppCaller(n) ?: return
         val now = System.currentTimeMillis()
         synchronized(recentCalls) {
-            val last = recentCalls[caller]
+            val last = recentCalls[info.key]
             if (last != null && now - last < 90_000) return
-            recentCalls[caller] = now
+            recentCalls[info.key] = now
             if (recentCalls.size > 50) recentCalls.clear()
         }
-        val text = (n.extras?.getCharSequence(Notification.EXTRA_TEXT)?.toString() ?: "").lowercase()
-        val video = "video" in text || "वीडियो" in text || "व्हिडिओ" in text
-        val base = CallGuard.check(this, caller)
+        val base = if (info.number != null) CallGuard.check(this, info.number) else null
         val reasons = ArrayList(base?.reasons ?: emptyList())
-        if (video) reasons.add("r_wa_video")
+        if (info.video) reasons.add("r_wa_video")
         if (reasons.isEmpty()) return
         val risk = if (base?.risk == CallRisk.HIGH) CallRisk.HIGH else CallRisk.MEDIUM
         Prefs.increment(this, Prefs.STAT_CALLS)
-        val h = base?.hash ?: CallGuard.hash(CallGuard.normalize(caller) ?: caller)
+        val h = base?.hash ?: CallGuard.hash(info.number?.let { CallGuard.normalize(it) } ?: info.key)
         CallAlerts.show(this, CallCheck(risk, reasons, h), whatsapp = true)
     }
 
@@ -120,6 +118,63 @@ class ScamListenerService : NotificationListenerService() {
                 null
             }
             return if (defaultSms != null && defaultSms == pkg) "sms" else null
+        }
+
+        class WaCaller(val key: String, val number: String?, val video: Boolean)
+
+        fun isWhatsAppCall(n: Notification): Boolean {
+            val ex = n.extras
+            val template = ex?.getString(Notification.EXTRA_TEMPLATE) ?: ""
+            val text = ex?.getCharSequence(Notification.EXTRA_TEXT)?.toString() ?: ""
+            return n.category == Notification.CATEGORY_CALL || template.contains("CallStyle") ||
+                INCOMING.containsMatchIn(text)
+        }
+
+        private val PHONE_IN_TEXT = Regex("""\+?\d[\d\s\-()]{7,}\d""")
+        // Only "Incoming ... call" text counts, so a chat message mentioning a call isn't mistaken for one.
+        private val INCOMING = Regex("""incoming\s+(voice\s+|video\s+|audio\s+)?call|इनकमिंग""", RegexOption.IGNORE_CASE)
+
+        /**
+         * Reads an incoming WhatsApp call notification. Returns the caller only if they are
+         * NOT a saved contact: WhatsApp shows unsaved callers as a number or as "~Name".
+         * The caller can be in the CallStyle "call person" (Android 12+), the title, or the text.
+         */
+        @Suppress("DEPRECATION")
+        fun whatsAppCaller(n: Notification): WaCaller? {
+            val ex = n.extras ?: return null
+            val title = ex.getCharSequence(Notification.EXTRA_TITLE)?.toString()?.trim()
+            val text = listOfNotNull(
+                ex.getCharSequence(Notification.EXTRA_TEXT),
+                ex.getCharSequence(Notification.EXTRA_SUB_TEXT),
+                ex.getCharSequence(Notification.EXTRA_BIG_TEXT),
+            ).joinToString(" ")
+            var personName: String? = null
+            var personUri: String? = null
+            if (Build.VERSION.SDK_INT >= 31) {
+                val p = ex.getParcelable<android.os.Parcelable>(Notification.EXTRA_CALL_PERSON) as? android.app.Person
+                personName = p?.name?.toString()?.trim()
+                personUri = p?.uri
+            }
+            val template = ex.getString(Notification.EXTRA_TEMPLATE) ?: ""
+            val isCall = n.category == Notification.CATEGORY_CALL || template.contains("CallStyle") ||
+                INCOMING.containsMatchIn(text)
+            if (!isCall) return null
+
+            // The name WhatsApp shows for the caller.
+            val shown = listOfNotNull(personName, title).firstOrNull { it.isNotEmpty() } ?: return null
+            val unknownByNumber = CallGuard.looksLikeNumber(shown) || PHONE_IN_TEXT.matches(shown)
+            val unknownByPushName = shown.startsWith("~")
+            if (!unknownByNumber && !unknownByPushName) return null // a saved contact
+
+            val number = when {
+                unknownByNumber -> shown
+                personUri != null && personUri.startsWith("tel:") -> personUri.removePrefix("tel:")
+                else -> PHONE_IN_TEXT.find(text)?.value
+            }
+            val lower = (text + " " + title.orEmpty()).lowercase()
+            val video = ex.getBoolean("android.callIsVideo", false) ||
+                "video" in lower || "वीडियो" in lower || "व्हिडिओ" in lower
+            return WaCaller(shown, number, video)
         }
 
         @Suppress("DEPRECATION")
