@@ -54,6 +54,8 @@ class MainActivity : FlutterActivity() {
                                 "sdk" to Build.VERSION.SDK_INT,
                                 "live_enabled" to prefs.getBoolean(Prefs.LIVE, true),
                                 "alert_suspicious" to prefs.getBoolean(Prefs.ALERT_SUSPICIOUS, true),
+                                "scam_sound" to prefs.getBoolean(Prefs.SCAM_SOUND, true),
+                                "scam_repeat" to prefs.getBoolean(Prefs.SCAM_REPEAT, false),
                                 "watch_sms" to prefs.getBoolean("watch_sms", true),
                                 "watch_whatsapp" to prefs.getBoolean("watch_whatsapp", true),
                                 "watch_telegram" to prefs.getBoolean("watch_telegram", true),
@@ -83,6 +85,16 @@ class MainActivity : FlutterActivity() {
                         }
                         "openListenerSettings" -> {
                             startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+                            result.success(null)
+                        }
+                        "testAlert" -> {
+                            Alerts.test(this)
+                            result.success(Alerts.canNotify(this))
+                        }
+                        "openAppSettings" -> {
+                            startActivity(
+                                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName"))
+                            )
                             result.success(null)
                         }
                         "requestNotifications" -> {
