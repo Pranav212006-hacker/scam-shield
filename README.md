@@ -2,33 +2,49 @@
 
 An offline Android app that checks SMS and WhatsApp messages for scams, in **English, Hindi and Marathi**.
 
-Paste a message → get **Scam / Suspicious / Safe**, the likely scam type, the red flags that triggered it, and what to do next. Nothing leaves the phone.
+Paste or share a message → get **Scam / Suspicious / Safe**, the likely scam type, the red flags that triggered it, and what to do next. With **Live protection** on, new SMS, WhatsApp and Telegram messages are checked automatically the moment they arrive. Nothing leaves the phone.
 
 ## Features
 
-- **Offline AI model:** character n-gram TF-IDF + logistic regression (~390 KB), running on-device in Dart
+- **Live protection (real time):** when a message arrives, it is checked in the background in milliseconds
+  - Scam → a heads-up warning notification with the top reasons
+  - Suspicious → a silent notification (no sound, no pop-up; can be turned off)
+  - Safe → nothing, so you are never disturbed
+  - Tap the alert to see the full explanation
+  - Choose which apps to watch: SMS, WhatsApp, Telegram
+- **Share to check:** long-press any message → Share → Scam Shield, or select text → Scam Shield
+- **One-tap help:** call 1930 or report on cybercrime.gov.in straight from a result
+- **Learn tab:** how 11 common Indian scams work and how to stay safe, in all three languages
+- **Offline AI model:** character n-gram TF-IDF + logistic regression (~390 KB), trained on 10,556 messages and running on-device in Dart
 - **Explainable:** rule-based red flags such as "asks for OTP", "suspicious link", "threatens to block your account", "new number trick"
 - **12 scam types:** KYC/account block, UPI refund trick, OTP theft, fake job, lottery/gambling, fake app download, electricity disconnection, parcel/"digital arrest", instant loan, investment, family emergency
 - **Hard negatives handled:** genuine OTPs, refunds, bank alerts, bill reminders, festival sales and official links (Play Store, gov.in, bank sites) are recognised as safe
 - **Three languages:** English, हिंदी, मराठी interface, and messages in English, Hindi, Marathi and Hinglish
 
+## Privacy
+
+- Messages are read only from the notifications of the apps you turn on, checked in memory, and forgotten
+- No message text is ever saved: only three counters (checked / scams / suspicious) and your switch settings
+- The app has **no internet permission** (it is removed in the build), so it cannot upload anything
+- Live protection needs Android's *Notification access*, which you grant and can revoke at any time
+
 ## How it works
 
-1. **Dataset:** 7,960 messages:
-   - 2,498 synthetic messages from 137 hand-written templates in English, Hindi, Marathi and Hinglish
-   - 5,462 real SMS (628 smishing, 4,834 normal) from the Mendeley *SMS Phishing Dataset* (Mishra & Soni, 2022)
-2. **Model:** trained in Python with scikit-learn, exported to `assets/model.json`, and re-implemented in Dart (verified to match scikit-learn within 0.00001)
-3. **Verdict:** combines the model's scam probability with the number of strong red flags
-4. **Build:** GitHub Actions builds the APK on every push
+1. **Dataset:** 10,556 messages, 65% of them real ([details](data/DATASET.md))
+   - 6,831 real SMS from two published research datasets (Mendeley 2022, IEEE S&P 2024)
+   - 3,725 synthetic messages in English, Hindi, Marathi and Hinglish covering 12 Indian scam types
+2. **Model:** trained in Python with scikit-learn (`data/train_model.py`), exported to `assets/model.json`, and re-implemented in Dart (verified to match scikit-learn within 0.000001)
+3. **Verdict:** combines the model's scam probability with rule-based red flags. A message is only called SCAM if it also asks for something risky (a link, OTP, call, prize claim…), which prevents false alarms on genuine receipts and alerts
+4. **Live protection:** an Android `NotificationListenerService` (Kotlin) picks up new message notifications and runs the same model in Kotlin. `android/ScamCore.kt` is generated from `lib/engine.dart` (`data/gen_kotlin_engine.py`) and gives identical verdicts on 2,005 test messages
+5. **Build:** GitHub Actions builds the APK on every push
 
 ## Results
 
-| Test set (never seen in training) | Synthetic-only model | Synthetic + real model |
-|---|---|---|
-| Real SMS (25% held out) | F1 0.30 | **F1 0.99** |
-| Synthetic, unseen templates | F1 1.00 | F1 0.94 |
-
-Adding real messages raised real-world F1 from 0.30 to 0.99. The real data is English only, so Hindi and Marathi still rely on synthetic data; real Indian-language messages are being collected.
+| Test (data never seen in training) | Result |
+|---|---|
+| Real SMS, 25% held out | **F1 0.99** (accuracy 99.4%) |
+| Synthetic messages from unseen templates | F1 0.97 (Hindi, Marathi, Hinglish: 100% accuracy) |
+| A whole real scam source left out of training | 73.5% of its scams still caught |
 
 ## If you were scammed
 
