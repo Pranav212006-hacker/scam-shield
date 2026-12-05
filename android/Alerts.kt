@@ -1,6 +1,6 @@
 // Shows the alert notification.
-// SCAM       -> heads-up alert with its own alarm sound + strong vibration
-//               (optionally repeats until you look at it)
+// SCAM       -> heads-up alert + strong vibration + our own alarm sound
+//               (played by AlertSound, optionally repeated until you look at it)
 // SUSPICIOUS -> silent notification
 package com.pranavshimpi.scam_shield
 
@@ -12,8 +12,6 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
-import android.media.AudioAttributes
-import android.net.Uri
 import android.os.Build
 
 object Alerts {
@@ -21,21 +19,14 @@ object Alerts {
     const val EXTRA_TEXT = "check_text"
 
     // Channel settings can't be changed after creation, so new behaviour = new ids.
-    private const val CH_SCAM_SOUND = "scam_alerts_sound_v2"
-    private const val CH_SCAM_QUIET = "scam_alerts_vibrate_v2"
+    // The channel itself is silent: AlertSound plays the alarm, because some phones
+    // ignore custom notification-channel sounds.
+    private const val CH_SCAM = "scam_alerts_v3"
     private const val CH_SUS = "suspicious_alerts"
-    private val OLD_CHANNELS = listOf("scam_alerts")
+    private val OLD_CHANNELS = listOf("scam_alerts", "scam_alerts_sound_v2", "scam_alerts_vibrate_v2")
     private val VIBRATION = longArrayOf(0, 500, 200, 500, 200, 900)
 
     private fun manager(ctx: Context) = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-
-    private fun soundUri(ctx: Context): Uri =
-        Uri.parse("android.resource://${ctx.packageName}/${rawSoundId(ctx)}")
-
-    // Look up res/raw/scam_alert at runtime, so this file doesn't depend on the generated R class.
-    @Suppress("DiscouragedApi")
-    private fun rawSoundId(ctx: Context): Int =
-        ctx.resources.getIdentifier("scam_alert", "raw", ctx.packageName)
 
     private fun smallIcon(ctx: Context): Int {
         @Suppress("DiscouragedApi")
@@ -47,31 +38,17 @@ object Alerts {
         if (Build.VERSION.SDK_INT < 26) return
         val nm = manager(ctx)
         OLD_CHANNELS.forEach { nm.deleteNotificationChannel(it) }
-
-        val sound = NotificationChannel(CH_SCAM_SOUND, Strings.t(lang, "ch_scam"), NotificationManager.IMPORTANCE_HIGH).apply {
+        val scam = NotificationChannel(CH_SCAM, Strings.t(lang, "ch_scam"), NotificationManager.IMPORTANCE_HIGH).apply {
             description = Strings.t(lang, "ch_scam_desc")
-            setSound(
-                soundUri(ctx),
-                AudioAttributes.Builder()
-                    .setUsage(AudioAttributes.USAGE_NOTIFICATION_EVENT)
-                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-                    .build()
-            )
+            setSound(null, null)
             enableVibration(true)
             vibrationPattern = VIBRATION
             enableLights(true)
             lightColor = Color.RED
             lockscreenVisibility = Notification.VISIBILITY_PUBLIC
         }
-        val quiet = NotificationChannel(CH_SCAM_QUIET, Strings.t(lang, "ch_scam_quiet"), NotificationManager.IMPORTANCE_HIGH).apply {
-            setSound(null, null)
-            enableVibration(true)
-            vibrationPattern = VIBRATION
-            lockscreenVisibility = Notification.VISIBILITY_PUBLIC
-        }
         val sus = NotificationChannel(CH_SUS, Strings.t(lang, "ch_sus"), NotificationManager.IMPORTANCE_LOW)
-        nm.createNotificationChannel(sound)
-        nm.createNotificationChannel(quiet)
+        nm.createNotificationChannel(scam)
         nm.createNotificationChannel(sus)
     }
 
@@ -85,8 +62,6 @@ object Alerts {
         val lang = prefs.getString(Prefs.LANG, "en") ?: "en"
         ensureChannels(ctx, lang)
         val scam = r.verdict == Verdict.SCAM
-        val withSound = prefs.getBoolean(Prefs.SCAM_SOUND, true)
-        val repeat = prefs.getBoolean(Prefs.SCAM_REPEAT, false)
 
         // Tapping the alert opens Scam Shield with this message (kept in memory only).
         val open = Intent(ctx, MainActivity::class.java).apply {
@@ -101,11 +76,7 @@ object Alerts {
         val reasons = r.flags.take(2).map { Strings.t(lang, it) }.filter { it.isNotEmpty() }
         val body = (if (reasons.isEmpty()) "" else reasons.joinToString(" • ") + "\n") + Strings.t(lang, "advice")
         val color = if (scam) 0xFFD32F2F.toInt() else 0xFFEF6C00.toInt()
-        val channel = when {
-            !scam -> CH_SUS
-            withSound -> CH_SCAM_SOUND
-            else -> CH_SCAM_QUIET
-        }
+        val channel = if (scam) CH_SCAM else CH_SUS
 
         fun builder(): Notification.Builder =
             if (Build.VERSION.SDK_INT >= 26) {
@@ -115,7 +86,6 @@ object Alerts {
                 Notification.Builder(ctx).apply {
                     if (scam) {
                         setPriority(Notification.PRIORITY_MAX)
-                        if (withSound) setSound(soundUri(ctx))
                         setVibrate(VIBRATION)
                     } else {
                         setPriority(Notification.PRIORITY_LOW)
@@ -142,11 +112,20 @@ object Alerts {
             .setPublicVersion(publicVersion)
         if (scam) b.setCategory(Notification.CATEGORY_ALARM)
 
-        val n = b.build()
-        // "Keep ringing until I check": sound repeats until the alert is opened or dismissed.
-        if (scam && withSound && repeat) n.flags = n.flags or Notification.FLAG_INSISTENT
-        manager(ctx).notify(id, n)
+        manager(ctx).notify(id, b.build())
+
+        if (scam && prefs.getBoolean(Prefs.SCAM_SOUND, true)) {
+            AlertSound.play(ctx, id, prefs.getBoolean(Prefs.SCAM_REPEAT, false))
+        }
     }
+
+    /** True while the alert with this id is still in the notification shade. */
+    fun isShowing(ctx: Context, id: Int): Boolean =
+        try {
+            manager(ctx).activeNotifications.any { it.id == id }
+        } catch (_: Throwable) {
+            false
+        }
 
     /** Sample alert so the user can hear and see what a scam warning looks like. */
     fun test(ctx: Context) {

@@ -25,6 +25,11 @@ class MainActivity : FlutterActivity() {
         readIntent(intent)
     }
 
+    override fun onResume() {
+        super.onResume()
+        AlertSound.stop()
+    }
+
     private fun readIntent(i: Intent?) {
         if (i == null) return
         val t = when (i.action) {
@@ -89,7 +94,13 @@ class MainActivity : FlutterActivity() {
                         }
                         "testAlert" -> {
                             Alerts.test(this)
-                            result.success(Alerts.canNotify(this))
+                            result.success(
+                                when {
+                                    !Alerts.canNotify(this) -> "blocked"
+                                    prefs.getBoolean(Prefs.SCAM_SOUND, true) && !AlertSound.soundAllowed(this) -> "silent"
+                                    else -> "ok"
+                                }
+                            )
                         }
                         "openAppSettings" -> {
                             startActivity(

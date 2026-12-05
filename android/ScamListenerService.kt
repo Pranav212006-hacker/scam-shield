@@ -27,6 +27,11 @@ class ScamListenerService : NotificationListenerService() {
         }
     }
 
+    // Our own alert was opened or swiped away: stop the alarm.
+    override fun onNotificationRemoved(sbn: StatusBarNotification?) {
+        if (sbn?.packageName == packageName) AlertSound.stop()
+    }
+
     private fun handle(sbn: StatusBarNotification) {
         val prefs = Prefs.of(this)
         if (!prefs.getBoolean(Prefs.LIVE, true)) return
