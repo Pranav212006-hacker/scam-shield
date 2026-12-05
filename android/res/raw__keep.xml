@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Stops the release build's resource shrinker from removing files we load by name. -->
+<resources xmlns:tools="http://schemas.android.com/tools"
+    tools:keep="@raw/scam_alert,@drawable/ic_stat_shield" />
