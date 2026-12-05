@@ -77,7 +77,7 @@ final _secret = _re(r'\b(otp|o\.t\.p|cvv|upi pin|m-?pin|pin)\b|ओटीपी|�
 final _askVerb = _re(
     r'\b(share|send|tell|forward|enter|give|bata|batao|bhej|bhejo|de do)\b|बताइए|बताएं|बताओ|बता दो|सांगा|सांग|भेज|पाठव|डालें|टाका|शेयर कर');
 final _noShare = _re(
-    r"do not share|don't share|never share|never ask|not share|शेयर न करें|शेअर करू नका|सांगू नका|कभी भी|कधीही");
+    r"do not share|don't share|never share|never ask|not share|only with (your|the) (driver|rider|delivery|captain)|share it only|शेयर न करें|शेअर करू नका|सांगू नका|कभी भी|कधीही");
 final _url = _re(
     r'(https?://[^\s]+|www\.[^\s]+|\b[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}/[^\s]*|\b[^\s/]+\.apk\b)');
 const _trusted = [
@@ -91,7 +91,7 @@ final _threat = _re(
 final _urgent = _re(
     r'\b(immediately|urgent|urgently|within \d+|24 ?hrs?|24 ?hours|tonight|turant|jaldi|asap)\b|तुरंत|तुरन्त|जल्दी|लगेच|आत्ताच|ताबडतोब|आज रात');
 final _money = _re(
-    r'\b(fee|fees|processing|registration|deposit|charges?)\b|send (rs|₹)|pay (rs|₹)|bhej do|bharo|फीस|फी |शुल्क|भरें|भरा|भेज दो|पाठव');
+    r'\b(processing|registration|joining|security|claim|clearance) (fee|fees|charge|charges|deposit)\b|\bpay (a |the )?(fee|fees|charges?)\b|send (rs|₹)|pay (rs|₹)|bhej do|bharo|फीस भर|फी भर|शुल्क भर|प्रोसेसिंग फी|रजिस्ट्रेशन फीस|नोंदणी फी|भेज दो|पाठव');
 final _prize = _re(
     r'\b(win|wins|won|winner|winning|lottery|lucky draw|jackpot|prize|reward|jeete|jeeta|jeeto)\b|congratulations|जीते|जीता|जीतें|जिंकले|जिंका|लॉटरी|इनाम|बक्षीस|लकी ड्रॉ|जैकपॉट|बधाई हो|अभिनंदन');
 final _tooGood = _re(
@@ -189,8 +189,13 @@ Analysis analyze(ScamModel model, String text) {
   } else {
     v = Verdict.safe;
   }
-  // Only official links and no strong red flags: never call it a scam outright.
-  if (v == Verdict.scam && strong == 0 && _onlyTrustedLinks(text)) {
+  // An explicit demand for a fee / money is never "safe" unless the model is very sure.
+  if (v == Verdict.safe && flags.contains('money') && p >= 0.3) {
+    v = Verdict.suspicious;
+  }
+  // A SCAM verdict needs at least one strong red flag (link, OTP request,
+  // threat, prize, call-now push...). Without one, the most we say is SUSPICIOUS.
+  if (v == Verdict.scam && strong == 0 && !flags.contains('callnow')) {
     v = Verdict.suspicious;
   }
   return Analysis(v, p, flags, v == Verdict.safe ? null : scamType(text));
