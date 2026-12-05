@@ -39,7 +39,9 @@ jobs:
           cp android/*.kt "$KT_DIR"/
           # android/res holds files named like "mipmap-hdpi__ic_launcher.png" -> res/mipmap-hdpi/ic_launcher.png
           for f in android/res/*; do
-            name=$(basename "$f"); dir="${name%%__*}"; file="${name#*__}"
+            name=$(basename "$f")
+            case "$name" in *__*) ;; *) continue ;; esac   # skip placeholders like x.txt
+            dir="${name%%__*}"; file="${name#*__}"
             mkdir -p "app/android/app/src/main/res/$dir"
             cp "$f" "app/android/app/src/main/res/$dir/$file"
           done
