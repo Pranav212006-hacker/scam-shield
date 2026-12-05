@@ -7,11 +7,12 @@ Paste or share a message → get **Scam / Suspicious / Safe**, the likely scam t
 ## Features
 
 - **Live protection (real time):** when a message arrives, it is checked in the background in milliseconds
-  - Scam → a heads-up warning notification with the top reasons
+  - Scam → a heads-up warning with its own alarm sound and strong vibration (optionally keeps ringing until you check)
   - Suspicious → a silent notification (no sound, no pop-up; can be turned off)
   - Safe → nothing, so you are never disturbed
   - Tap the alert to see the full explanation
   - Choose which apps to watch: SMS, WhatsApp, Telegram
+- **Test alert button:** hear and see a sample scam warning anytime
 - **Share to check:** long-press any message → Share → Scam Shield, or select text → Scam Shield
 - **One-tap help:** call 1930 or report on cybercrime.gov.in straight from a result
 - **Learn tab:** how 11 common Indian scams work and how to stay safe, in all three languages
