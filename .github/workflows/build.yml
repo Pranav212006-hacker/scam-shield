@@ -37,7 +37,24 @@ jobs:
           echo "Kotlin folder: $KT_DIR"
           rm -f "$KT_DIR"/MainActivity.*
           cp android/*.kt "$KT_DIR"/
+          # android/res holds files named like "mipmap-hdpi__ic_launcher.png" -> res/mipmap-hdpi/ic_launcher.png
+          for f in android/res/*; do
+            name=$(basename "$f"); dir="${name%%__*}"; file="${name#*__}"
+            mkdir -p "app/android/app/src/main/res/$dir"
+            cp "$f" "app/android/app/src/main/res/$dir/$file"
+          done
           python3 android/patch_manifest.py app/android/app/src/main/AndroidManifest.xml
+
+      - name: Sign with your own key (if the SIGNING_KEY secret is set)
+        env:
+          SIGNING_KEY: ${{ secrets.SIGNING_KEY }}
+        run: |
+          if [ -n "$SIGNING_KEY" ]; then
+            echo "$SIGNING_KEY" | base64 -d > app/android/app/upload.jks
+            python3 android/patch_gradle.py app/android/app
+          else
+            echo "No SIGNING_KEY secret: using a temporary debug key"
+          fi
 
       - name: Build settings
         run: |
@@ -50,6 +67,8 @@ jobs:
           fi
 
       - name: Build release APK
+        env:
+          SIGNING_PASSWORD: ${{ secrets.SIGNING_PASSWORD }}
         run: |
           cd app
           flutter pub get
