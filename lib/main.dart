@@ -31,6 +31,14 @@ class Native {
     }
   }
 
+  static Future<bool?> ask(String method) async {
+    try {
+      return await _ch.invokeMethod<bool>(method);
+    } catch (_) {
+      return null;
+    }
+  }
+
   static Future<void> run(String method, [Map<String, dynamic>? args]) async {
     try {
       await _ch.invokeMethod(method, args);
@@ -43,6 +51,16 @@ class Native {
 // ---------------------------------------------------------------------------
 const Map<String, Map<String, String>> kText = {
   'en': {
+    'restricted': 'Android says "App was denied access"? Open app settings → ⋮ (top right) → Allow restricted settings, then try Step 1 again.',
+    'open_settings': 'Open app settings',
+    'sound_title': 'Scam alert',
+    'sw_sound': 'Alarm sound for scams',
+    'sw_sound_sub': 'A distinct sound + strong vibration, only for scam messages',
+    'sw_repeat': 'Keep ringing until I check',
+    'sw_repeat_sub': 'Sound repeats until you open or swipe away the alert',
+    'test_alert': 'Test alert',
+    'test_sent': 'Test alert sent: check your notifications',
+    'test_blocked': 'Alerts are blocked: finish Step 2 first',
     'title': 'Scam Shield',
     'tab_check': 'Check',
     'tab_live': 'Live',
@@ -128,6 +146,16 @@ const Map<String, Map<String, String>> kText = {
     'stay_safe': 'How to stay safe',
   },
   'hi': {
+    'restricted': 'Android "App was denied access" दिखा रहा है? ऐप सेटिंग्स खोलें → ⋮ (ऊपर दाएं) → Allow restricted settings, फिर चरण 1 दोबारा करें।',
+    'open_settings': 'ऐप सेटिंग्स खोलें',
+    'sound_title': 'धोखाधड़ी अलर्ट',
+    'sw_sound': 'धोखाधड़ी पर अलार्म आवाज़',
+    'sw_sound_sub': 'अलग आवाज़ + तेज़ वाइब्रेशन, सिर्फ धोखाधड़ी मैसेज पर',
+    'sw_repeat': 'देखने तक बजता रहे',
+    'sw_repeat_sub': 'अलर्ट खोलने या हटाने तक आवाज़ दोहराती रहेगी',
+    'test_alert': 'टेस्ट अलर्ट',
+    'test_sent': 'टेस्ट अलर्ट भेजा: नोटिफिकेशन देखें',
+    'test_blocked': 'अलर्ट बंद हैं: पहले चरण 2 पूरा करें',
     'title': 'स्कैम शील्ड',
     'tab_check': 'जांचें',
     'tab_live': 'लाइव',
@@ -213,6 +241,16 @@ const Map<String, Map<String, String>> kText = {
     'stay_safe': 'कैसे बचें',
   },
   'mr': {
+    'restricted': 'Android "App was denied access" दाखवतोय? ॲप सेटिंग्ज उघडा → ⋮ (वर उजवीकडे) → Allow restricted settings, मग पायरी 1 पुन्हा करा.',
+    'open_settings': 'ॲप सेटिंग्ज उघडा',
+    'sound_title': 'फसवणूक अलर्ट',
+    'sw_sound': 'फसवणुकीवर अलार्म आवाज',
+    'sw_sound_sub': 'वेगळा आवाज + जोरदार व्हायब्रेशन, फक्त फसवणुकीच्या मेसेजवर',
+    'sw_repeat': 'पाहीपर्यंत वाजत राहू दे',
+    'sw_repeat_sub': 'अलर्ट उघडेपर्यंत किंवा काढेपर्यंत आवाज पुन्हा पुन्हा वाजेल',
+    'test_alert': 'टेस्ट अलर्ट',
+    'test_sent': 'टेस्ट अलर्ट पाठवला: नोटिफिकेशन पहा',
+    'test_blocked': 'अलर्ट बंद आहेत: आधी पायरी 2 पूर्ण करा',
     'title': 'स्कॅम शील्ड',
     'tab_check': 'तपासा',
     'tab_live': 'लाइव्ह',
@@ -757,6 +795,14 @@ class _LiveTabState extends State<LiveTab> {
     await Native.run('setBool', {'key': key, 'value': value});
   }
 
+  Future<void> _testAlert() async {
+    final messenger = ScaffoldMessenger.of(context);
+    final ok = await Native.ask('testAlert');
+    messenger.showSnackBar(
+      SnackBar(content: Text(widget.t(ok == true ? 'test_sent' : 'test_blocked'))),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final t = widget.t;
@@ -809,6 +855,21 @@ class _LiveTabState extends State<LiveTab> {
         Text(t('live_desc'), style: tt.bodySmall),
         const SizedBox(height: 8),
         step(t('step_access'), t('step_access_sub'), access, () => Native.run('openListenerSettings')),
+        if (!access)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(t('restricted'), style: tt.bodySmall),
+                TextButton.icon(
+                  onPressed: () => Native.run('openAppSettings'),
+                  icon: const Icon(Icons.settings_outlined, size: 18),
+                  label: Text(t('open_settings')),
+                ),
+              ],
+            ),
+          ),
         if (needsAlertStep)
           step(t('step_notif'), t('step_notif_sub'), alerts, () async {
             await Native.run('requestNotifications');
@@ -841,6 +902,35 @@ class _LiveTabState extends State<LiveTab> {
           title: Text(t('w_telegram')),
           value: _b('watch_telegram', true),
           onChanged: live ? (v) => _set('watch_telegram', v) : null,
+        ),
+        Padding(
+          padding: const EdgeInsets.only(left: 16, top: 8),
+          child: Text(t('sound_title'), style: tt.titleSmall),
+        ),
+        SwitchListTile(
+          secondary: const Icon(Icons.campaign_outlined),
+          title: Text(t('sw_sound')),
+          subtitle: Text(t('sw_sound_sub')),
+          value: _b('scam_sound', true),
+          onChanged: live ? (v) => _set('scam_sound', v) : null,
+        ),
+        SwitchListTile(
+          secondary: const Icon(Icons.repeat),
+          title: Text(t('sw_repeat')),
+          subtitle: Text(t('sw_repeat_sub')),
+          value: _b('scam_repeat', false),
+          onChanged: live && _b('scam_sound', true) ? (v) => _set('scam_repeat', v) : null,
+        ),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: Align(
+            alignment: Alignment.centerLeft,
+            child: OutlinedButton.icon(
+              onPressed: _testAlert,
+              icon: const Icon(Icons.notifications_active_outlined),
+              label: Text(t('test_alert')),
+            ),
+          ),
         ),
         SwitchListTile(
           secondary: const Icon(Icons.notifications_paused_outlined),
