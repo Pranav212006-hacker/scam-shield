@@ -31,11 +31,18 @@ jobs:
           mkdir -p app/assets
           cp assets/model.json app/assets/model.json
 
-      - name: App name and build settings
+      - name: Add live protection (native Android code)
+        run: |
+          KT_DIR=$(dirname "$(find app/android/app/src/main -name 'MainActivity.*' | head -1)")
+          echo "Kotlin folder: $KT_DIR"
+          rm -f "$KT_DIR"/MainActivity.*
+          cp android/*.kt "$KT_DIR"/
+          python3 android/patch_manifest.py app/android/app/src/main/AndroidManifest.xml
+
+      - name: Build settings
         run: |
           echo "kotlin.jvm.target.validation.mode=warning" >> app/android/gradle.properties
           cd app/android/app
-          sed -i 's/android:label="scam_shield"/android:label="Scam Shield"/' src/main/AndroidManifest.xml
           if [ -f build.gradle.kts ]; then
             sed -i '0,/^android {/s//android {\n    lint {\n        checkReleaseBuilds = false\n        abortOnError = false\n    }/' build.gradle.kts
           else
