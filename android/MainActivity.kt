@@ -29,6 +29,10 @@ class MainActivity : FlutterActivity() {
     override fun onResume() {
         super.onResume()
         AlertSound.stop()
+        // If notification access is on but the listener was stopped by the phone, bring it back.
+        if (isListenerEnabled()) {
+            ScamListenerService.rebind(this, force = !Prefs.of(this).getBoolean(ScamListenerService.LISTENER_ALIVE, false))
+        }
     }
 
     private fun readIntent(i: Intent?) {

@@ -4,6 +4,7 @@
 package com.pranavshimpi.scam_shield
 
 import android.app.Notification
+import android.content.ComponentName
 import android.content.Context
 import android.os.Build
 import android.os.Bundle
@@ -17,6 +18,19 @@ class ScamListenerService : NotificationListenerService() {
     // isn't checked twice when an app re-posts its notification.
     private val recent = object : LinkedHashMap<Int, Boolean>(64, 0.75f, false) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Int, Boolean>?) = size > 300
+    }
+
+    // Some phones (Xiaomi, Vivo, Oppo...) stop the listener in the background.
+    // Remember when we are connected, and ask Android to reconnect us if we are dropped.
+    override fun onListenerConnected() {
+        super.onListenerConnected()
+        Prefs.of(this).edit().putBoolean(LISTENER_ALIVE, true).apply()
+    }
+
+    override fun onListenerDisconnected() {
+        super.onListenerDisconnected()
+        Prefs.of(this).edit().putBoolean(LISTENER_ALIVE, false).apply()
+        rebind(this)
     }
 
     override fun onNotificationPosted(sbn: StatusBarNotification?) {
@@ -100,6 +114,25 @@ class ScamListenerService : NotificationListenerService() {
     }
 
     companion object {
+        const val LISTENER_ALIVE = "listener_alive"
+
+        /** Asks Android to (re)connect the listener. Safe to call when it is already connected. */
+        fun rebind(ctx: Context, force: Boolean = false) {
+            if (Build.VERSION.SDK_INT < 24) return
+            val cn = ComponentName(ctx, ScamListenerService::class.java)
+            try {
+                if (force) {
+                    // Turning the service off and on makes Android bind it again,
+                    // which brings it back after aggressive battery managers killed it.
+                    val pm = ctx.packageManager
+                    pm.setComponentEnabledSetting(cn, android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DISABLED, android.content.pm.PackageManager.DONT_KILL_APP)
+                    pm.setComponentEnabledSetting(cn, android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_ENABLED, android.content.pm.PackageManager.DONT_KILL_APP)
+                }
+                NotificationListenerService.requestRebind(cn)
+            } catch (_: Throwable) {
+            }
+        }
+
         private val SMS_APPS = setOf(
             "com.google.android.apps.messaging", "com.samsung.android.messaging", "com.android.mms",
             "com.android.messaging", "com.oneplus.mms", "com.truecaller", "com.motorola.messaging",
