@@ -6,6 +6,9 @@ on:
   push:
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -80,3 +83,18 @@ jobs:
         with:
           name: scam-shield-apk
           path: app/build/app/outputs/flutter-apk/app-release.apk
+
+      - name: Publish the APK as a public release (main branch only)
+        if: github.ref == 'refs/heads/main'
+        run: cp app/build/app/outputs/flutter-apk/app-release.apk scam-shield.apk
+
+      - uses: softprops/action-gh-release@v2
+        if: github.ref == 'refs/heads/main'
+        with:
+          tag_name: v3.${{ github.run_number }}
+          name: Scam Shield v3 (build ${{ github.run_number }})
+          body: |
+            Scam Shield Android app. Download **scam-shield.apk** below and install it.
+            Install steps and a web demo: https://pranav212006-hacker.github.io/scam-shield/
+          files: scam-shield.apk
+          make_latest: true

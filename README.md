@@ -4,6 +4,8 @@ An offline Android app that protects you from scam **messages and calls**, in **
 
 Paste or share a message → get **Scam / Suspicious / Safe**, the likely scam type, the red flags that triggered it, and what to do next. With **Live protection** on, new SMS, WhatsApp and Telegram messages are checked automatically the moment they arrive. Nothing leaves the phone.
 
+**Download the Android app:** https://github.com/Pranav212006-hacker/scam-shield/releases/latest/download/scam-shield.apk (install steps on the demo page)
+
 **Try it in your browser:** https://pranav212006-hacker.github.io/scam-shield/ (web demo with the same model and rules; paste any message)
 
 ## Screenshots
